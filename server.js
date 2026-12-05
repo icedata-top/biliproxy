@@ -1,12 +1,15 @@
 import express from "express";
 import axios from "axios";
 import crypto from "crypto";
+import zlib from "zlib";
+import { promisify } from "util";
 import UserAgent from "user-agents";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import { HttpProxyAgent } from "http-proxy-agent";
 import { config } from "./config.js";
 import { register, httpRequestDurationMs, httpResponseBytesTotal } from "./metrics.js";
 
+const gzip = promisify(zlib.gzip);
 const app = express();
 const PORT = config.server.port;
 
@@ -33,6 +36,27 @@ const MIXIN_KEY_ENC_TAB = [
   20, 34, 44, 52,
 ];
 
+// Paths that keep their own `route` label in metrics. Any other path is
+// reported as "other", so arbitrary request paths cannot create new series.
+const METRIC_ROUTES = new Set([
+  "/",
+  "/health",
+  "/metrics",
+  "/debug/wbi-keys",
+  "/robots.txt",
+  "/cover",
+  "/x/web-interface/nav",
+  "/x/web-interface/newlist",
+  "/x/web-interface/newlist_rank",
+  "/x/web-interface/view",
+  "/x/web-interface/view/detail",
+  "/x/web-interface/wbi/view",
+  "/x/web-interface/archive/relation",
+  "/x/space/arc/search",
+  "/x/v3/fav/resource/infos",
+  "/medialist/gateway/base/resource/infos",
+]);
+
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -46,6 +70,9 @@ app.use((req, res, next) => {
     let route = req.path;
     if (route.startsWith('/cover/')) {
       route = '/cover';
+    }
+    if (!METRIC_ROUTES.has(route)) {
+      route = 'other';
     }
     httpRequestDurationMs
       .labels(req.method, route, res.statusCode)
@@ -250,7 +277,13 @@ app.get("/health", (req, res) => {
 // Metrics endpoint
 app.get("/metrics", async (req, res) => {
   res.set('Content-Type', register.contentType);
-  res.end(await register.metrics());
+  res.vary('Accept-Encoding');
+  const body = await register.metrics();
+  if (req.acceptsEncodings('gzip')) {
+    res.set('Content-Encoding', 'gzip');
+    return res.end(await gzip(body));
+  }
+  res.end(body);
 });
 
 // WBI keys debug endpoint

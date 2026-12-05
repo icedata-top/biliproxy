@@ -21,7 +21,7 @@ The application exports default Node.js metrics provided by `prom-client`, inclu
 - **Description**: Duration of HTTP requests in milliseconds.
 - **Labels**:
   - `method`: HTTP method (e.g., GET, POST)
-  - `route`: The route path (e.g., `/x/web-interface/nav`)
+  - `route`: The route path (e.g., `/x/web-interface/nav`). Cover images are grouped as `/cover`; paths not listed in `METRIC_ROUTES` in `server.js` are reported as `other`.
   - `code`: HTTP status code (e.g., 200, 404)
 - **Buckets**: 100, 300, 500, 700, 1000, 3000, 5000, 7000, 10000
 
